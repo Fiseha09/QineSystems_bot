@@ -42,7 +42,7 @@ YEAR_LABELS: dict[int, str] = {
 }
 
 YEAR_BADGES: dict[int, str] = {
-    1: "🎓 1st Year (Freshman)",
+    1: "🎓 1st Year",
     2: "📘 2nd Year",
     3: "📙 3rd Year",
 }
@@ -197,10 +197,10 @@ def build_main_menu(user_id: int | None = None) -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton(text="🎓 1st Year", callback_data="yr:1"),
             InlineKeyboardButton(text="📘 2nd Year", callback_data="yr:2"),
-            InlineKeyboardButton(text="📙 3rd Year", callback_data="yr:3"),
+            #InlineKeyboardButton(text="📙 3rd Year", callback_data="yr:3"),
         ],
         [
-            InlineKeyboardButton(text="🤖 AI Study & Help", callback_data="feat:ai_assistant"),
+            InlineKeyboardButton(text="🤖 AI Study", callback_data="feat:ai_assistant"),
             InlineKeyboardButton(text="⚡ Daily Challenge", callback_data="dc:hub"),
         ],
         [
@@ -209,7 +209,7 @@ def build_main_menu(user_id: int | None = None) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(text="💎 Membership", callback_data="nav:membership"),
-            InlineKeyboardButton(text="🆘 Support & Community", callback_data="nav:help"),
+            InlineKeyboardButton(text="🆘 Admins support", callback_data="nav:help"),
         ],
         [
             InlineKeyboardButton(text="🎁 Referral Hub", callback_data="nav:referral"),
@@ -248,7 +248,7 @@ def build_year_hub_keyboard(year_num: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="🔍 Search Materials", callback_data="feat:search"),
     ])
     rows.append([
-        InlineKeyboardButton(text="🔄 Switch Year", callback_data="nav:main"),
+        InlineKeyboardButton(text="🔄 Back", callback_data="nav:main"),
         InlineKeyboardButton(text="🏠 Main Menu", callback_data="nav:main"),
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -349,21 +349,6 @@ async def cb_year_study_resources(callback: CallbackQuery, state: FSMContext):
     year_label = YEAR_LABELS[year_num]
     year_badge = YEAR_BADGES[year_num]
 
-    async with AsyncSessionLocal() as db:
-        student = await get_or_create_student(db, callback.from_user)
-        allowed, feature = await check_feature_entitlement(db, student, "more_resources")
-        if not feature or not feature.is_enabled:
-            await callback.answer("Study Resources is currently disabled.", show_alert=True)
-            return
-        if not allowed:
-            await _show_premium_required_card(
-                callback,
-                "Study Resources",
-                f"{year_label} Study Resources",
-                f"yr:{year_num}",
-            )
-            return
-
     await state.clear()
     await callback.answer()
 
@@ -420,19 +405,6 @@ async def cb_year_resource_category(callback: CallbackQuery, state: FSMContext):
     cat_label = cat_titles.get(cat_key, "📂 Study Resources")
 
     async with AsyncSessionLocal() as db:
-        student = await get_or_create_student(db, callback.from_user)
-        allowed, feature = await check_feature_entitlement(db, student, "more_resources")
-        if not feature or not feature.is_enabled:
-            await callback.answer("Study Resources is currently disabled.", show_alert=True)
-            return
-        if not allowed:
-            await _show_premium_required_card(
-                callback,
-                cat_label,
-                f"{year_label} · {cat_label}",
-                f"yr_res:{year_num}",
-            )
-            return
         courses = await get_all_courses_for_feature(db, "more_resources", year_level=year_label)
 
     await callback.answer()
@@ -487,18 +459,23 @@ async def cb_year_resource_course(callback: CallbackQuery):
     cat_label = cat_titles.get(cat_key, "📂 Study Resources")
 
     async with AsyncSessionLocal() as db:
+        course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
+        if not course:
+            await callback.answer("Course not found.", show_alert=True)
+            return
+
         student = await get_or_create_student(db, callback.from_user)
         allowed, feature = await check_feature_entitlement(db, student, "more_resources")
         if not feature or not feature.is_enabled:
             await callback.answer("Study Resources is currently disabled.", show_alert=True)
             return
         if not allowed:
-            await _show_premium_required_card(callback, cat_label, f"{year_label} · {cat_label}", f"yrcat:{year_num}:{cat_key}")
-            return
-
-        course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
-        if not course:
-            await callback.answer("Course not found.", show_alert=True)
+            await _show_premium_required_card(
+                callback,
+                cat_label,
+                f"{year_label} · {cat_label}",
+                f"yrcat:{year_num}:{cat_key}",
+            )
             return
 
         resources = (await db.execute(
