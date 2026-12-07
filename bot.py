@@ -36,13 +36,13 @@ COURSES_PER_PAGE = 10
 RESOURCES_PER_PAGE = 6
 
 YEAR_LABELS: dict[int, str] = {
-    1: "Freshman",
+    1: "1st Year",
     2: "2nd Year",
     3: "3rd Year",
 }
 
 YEAR_BADGES: dict[int, str] = {
-    1: "🎓 Freshman",
+    1: "🎓 1st Year (Freshman)",
     2: "📘 2nd Year",
     3: "📙 3rd Year",
 }
@@ -195,12 +195,12 @@ class DailyChallengeFlow(StatesGroup):
 def build_main_menu(user_id: int | None = None) -> InlineKeyboardMarkup:
     rows = [
         [
-            InlineKeyboardButton(text="🎓 Freshman", callback_data="yr:1"),
+            InlineKeyboardButton(text="🎓 1st Year", callback_data="yr:1"),
             InlineKeyboardButton(text="📘 2nd Year", callback_data="yr:2"),
-            #InlineKeyboardButton(text="📙 3rd Year", callback_data="yr:3"),
+            InlineKeyboardButton(text="📙 3rd Year", callback_data="yr:3"),
         ],
         [
-            InlineKeyboardButton(text="🤖 AI Study", callback_data="feat:ai_assistant"),
+            InlineKeyboardButton(text="🤖 AI Study & Help", callback_data="feat:ai_assistant"),
             InlineKeyboardButton(text="⚡ Daily Challenge", callback_data="dc:hub"),
         ],
         [
@@ -209,7 +209,7 @@ def build_main_menu(user_id: int | None = None) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(text="💎 Membership", callback_data="nav:membership"),
-            InlineKeyboardButton(text="🆘 Admins support", callback_data="nav:help"),
+            InlineKeyboardButton(text="🆘 Support & Community", callback_data="nav:help"),
         ],
         [
             InlineKeyboardButton(text="🎁 Referral Hub", callback_data="nav:referral"),
@@ -248,7 +248,7 @@ def build_year_hub_keyboard(year_num: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="🔍 Search Materials", callback_data="feat:search"),
     ])
     rows.append([
-        InlineKeyboardButton(text="🔄 Back", callback_data="nav:main"),
+        InlineKeyboardButton(text="🔄 Switch Year", callback_data="nav:main"),
         InlineKeyboardButton(text="🏠 Main Menu", callback_data="nav:main"),
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -324,9 +324,9 @@ async def cb_open_year_hub(callback: CallbackQuery, state: FSMContext):
         else "<i>Courses being organized for this year</i>"
     )
     coc_note = (
-        "• 📜 <b>COC Past Exams</b> included for <b>Freshman</b>\n"
+        "• 📜 <b>COC Past Exams</b> included for <b>1st Year</b>\n"
         if year_num == 1
-        else "• <i>COC Past Exams apply to Freshman only</i>\n"
+        else "• <i>COC Past Exams apply to 1st Year only</i>\n"
     )
 
     text = (
@@ -378,7 +378,7 @@ async def cb_year_study_resources(callback: CallbackQuery, state: FSMContext):
     ])
     rows.append(back_and_home_row(f"yr:{year_num}"))
 
-    coc_line = "• 📜 <b>COC Past Exams:</b> Track-based COC prep (Freshman)\n" if year_num == 1 else ""
+    coc_line = "• 📜 <b>COC Past Exams:</b> Track-based COC prep (1st Year)\n" if year_num == 1 else ""
     text = (
         f"📂 <b>{year_badge} — Study Resources</b>\n\n"
         f"Select a resource category for <b>{year_label}</b>:\n"
@@ -401,9 +401,9 @@ async def cb_year_resource_category(callback: CallbackQuery, state: FSMContext):
     cat_key = parts[2]
     year_label = YEAR_LABELS[year_num]
 
-    # COC is strictly for Freshman only
+    # COC is strictly for 1st Year only
     if cat_key == "coc" and year_num != 1:
-        await callback.answer("COC Past Exams are available for Freshman only.", show_alert=True)
+        await callback.answer("COC Past Exams are available for 1st Year only.", show_alert=True)
         return
 
     if cat_key == "coc":
@@ -2188,7 +2188,7 @@ async def cb_my_progress(callback: CallbackQuery):
             InlineKeyboardButton(text="🏆 Leaderboard", callback_data="nav:leaderboard:weekly"),
         ],
         [
-            InlineKeyboardButton(text="🎓 Freshman", callback_data="yr:1"),
+            InlineKeyboardButton(text="🎓 1st Year", callback_data="yr:1"),
             InlineKeyboardButton(text="📘 2nd Year", callback_data="yr:2"),
             InlineKeyboardButton(text="📙 3rd Year", callback_data="yr:3"),
         ],
