@@ -349,6 +349,21 @@ async def cb_year_study_resources(callback: CallbackQuery, state: FSMContext):
     year_label = YEAR_LABELS[year_num]
     year_badge = YEAR_BADGES[year_num]
 
+    async with AsyncSessionLocal() as db:
+        student = await get_or_create_student(db, callback.from_user)
+        allowed, feature = await check_feature_entitlement(db, student, "more_resources")
+        if not feature or not feature.is_enabled:
+            await callback.answer("Study Resources is currently disabled.", show_alert=True)
+            return
+        if not allowed:
+            await _show_premium_required_card(
+                callback,
+                "Study Resources",
+                f"{year_label} Study Resources",
+                f"yr:{year_num}",
+            )
+            return
+
     await state.clear()
     await callback.answer()
 
@@ -405,6 +420,19 @@ async def cb_year_resource_category(callback: CallbackQuery, state: FSMContext):
     cat_label = cat_titles.get(cat_key, "📂 Study Resources")
 
     async with AsyncSessionLocal() as db:
+        student = await get_or_create_student(db, callback.from_user)
+        allowed, feature = await check_feature_entitlement(db, student, "more_resources")
+        if not feature or not feature.is_enabled:
+            await callback.answer("Study Resources is currently disabled.", show_alert=True)
+            return
+        if not allowed:
+            await _show_premium_required_card(
+                callback,
+                cat_label,
+                f"{year_label} · {cat_label}",
+                f"yr_res:{year_num}",
+            )
+            return
         courses = await get_all_courses_for_feature(db, "more_resources", year_level=year_label)
 
     await callback.answer()
@@ -459,23 +487,18 @@ async def cb_year_resource_course(callback: CallbackQuery):
     cat_label = cat_titles.get(cat_key, "📂 Study Resources")
 
     async with AsyncSessionLocal() as db:
-        course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
-        if not course:
-            await callback.answer("Course not found.", show_alert=True)
-            return
-
         student = await get_or_create_student(db, callback.from_user)
         allowed, feature = await check_feature_entitlement(db, student, "more_resources")
         if not feature or not feature.is_enabled:
             await callback.answer("Study Resources is currently disabled.", show_alert=True)
             return
         if not allowed:
-            await _show_premium_required_card(
-                callback,
-                cat_label,
-                f"{year_label} · {cat_label}",
-                f"yrcat:{year_num}:{cat_key}",
-            )
+            await _show_premium_required_card(callback, cat_label, f"{year_label} · {cat_label}", f"yrcat:{year_num}:{cat_key}")
+            return
+
+        course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
+        if not course:
+            await callback.answer("Course not found.", show_alert=True)
             return
 
         resources = (await db.execute(
