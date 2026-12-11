@@ -303,7 +303,7 @@ async def cb_coc_track_files(callback: CallbackQuery):
     y_suffix = f":{year_num}" if year_num else ""
     back_cb = f"res_cat:coc{y_suffix}"
     raw_label = dict(COC_TRACKS).get(track_key, track_key.title())
-    clean_track = raw_label.split(" ", 1)[1] if " " in raw_label else raw_label
+    clean_track = raw_label.split(" ", 1)[1].strip().lower() if " " in raw_label else raw_label.strip().lower()
 
     if not await _check_or_block_study_resources(
         callback,
@@ -313,7 +313,13 @@ async def cb_coc_track_files(callback: CallbackQuery):
         return
 
     await callback.answer()
-    items = await fetch_filtered_resources("coc", course_id=0, track_or_chapter=clean_track)
+    all_coc = await fetch_filtered_resources("coc", course_id=0, track_or_chapter="")
+    items = [
+        r for r in all_coc
+        if not clean_track
+        or clean_track in (r.get("sub") or "").strip().lower()
+        or clean_track in (r.get("title") or "").strip().lower()
+    ]
 
     rows = [
         [InlineKeyboardButton(text=f"📄 {r['title'][:34]}", callback_data=f"res_open:{r['id']}")]

@@ -137,9 +137,9 @@ async def _show_premium_required_card(
             f"🔒 <b>{safe_feat} — Premium Access</b>\n\n"
             f"📌 <b>Selected:</b> {safe_sel}\n\n"
             f"Unlock <b>{safe_feat}</b> and supercharge your studies! You need an active "
-            f"<b>Qine Plus</b> or <b>Qine Pro</b> membership to view these materials.\n\n"
+            f"<b>Qine Plus</b> or <b>Qine Pro</b> membership to access this content.\n\n"
             f"✨ <b>Why Upgrade?</b>\n"
-            f"• Unlimited access to exclusive notes, past exams &amp; guides\n"
+            f"• Full access to timed quizzes, flashcards, notes, exams &amp; guides\n"
             f"• Full access to the <b>QineSystems AI Study Assistant Suite</b>\n"
             f"• Faster study sessions anytime\n\n"
             f"👇 <i>Choose an option below to upgrade or go back:</i>"
@@ -197,7 +197,7 @@ def build_main_menu(user_id: int | None = None) -> InlineKeyboardMarkup:
         [
             InlineKeyboardButton(text="🎓 1st Year", callback_data="yr:1"),
             InlineKeyboardButton(text="📘 2nd Year", callback_data="yr:2"),
-            #InlineKeyboardButton(text="📙 3rd Year", callback_data="yr:3"),
+            InlineKeyboardButton(text="📙 3rd Year", callback_data="yr:3"),
         ],
         [
             InlineKeyboardButton(text="🤖 AI Study", callback_data="feat:ai_assistant"),
@@ -209,10 +209,14 @@ def build_main_menu(user_id: int | None = None) -> InlineKeyboardMarkup:
         ],
         [
             InlineKeyboardButton(text="💎 Membership", callback_data="nav:membership"),
-            InlineKeyboardButton(text="🆘 Admins support", callback_data="nav:help"),
+            InlineKeyboardButton(text="🆘 Admins Support", callback_data="nav:help"),
         ],
         [
             InlineKeyboardButton(text="🎁 Referral Hub", callback_data="nav:referral"),
+        ],
+        [
+            InlineKeyboardButton(text="🤖 AI Help", callback_data="ai_help:open"),
+            InlineKeyboardButton(text="👥 Community & Channel", callback_data="nav:community"),
         ],
     ]
 
@@ -248,7 +252,7 @@ def build_year_hub_keyboard(year_num: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="🔍 Search Materials", callback_data="feat:search"),
     ])
     rows.append([
-        InlineKeyboardButton(text="🔄 Back", callback_data="nav:main"),
+        InlineKeyboardButton(text="⬅️ Back", callback_data="nav:main"),
         InlineKeyboardButton(text="🏠 Main Menu", callback_data="nav:main"),
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -268,14 +272,14 @@ async def cmd_start(message: Message, state: FSMContext):
 
     safe_name = html.escape(full_name or "Student")
     await message.answer(
-        f"🎓 <b>Welcome to QineSystems, {safe_name}!</b>\n"
-        f"<i>Your digital study companion for Ethiopian university courses.</i>\n\n"
+        f"🎓 <b>እንኳን ወደ QineSystems በደህና መጡ፣ {safe_name}!</b>\n"
+        f"<i>ለኢትዮጵያ ዩኒቨርሲቲ ኮርሶች ዲጂታል የጥናት ጓደኛዎ።</i>\n\n"
         f"👤 <b>Account:</b> {safe_name} · <b>{plan_badge}</b>\n"
         f"📢 <b>Updates:</b> <a href=\"{CHANNEL_URL}\">{CHANNEL_HANDLE}</a>\n\n"
-        f"<b>✨ How to get started:</b>\n"
-        f"• <b>Pick Your Year:</b> Open <b>1st</b>, <b>2nd</b>, or <b>3rd Year</b> for modules, notes, exams &amp; quizzes\n"
-        f"• <b>Universal Tools:</b> Use <b>AI Study &amp; Help</b>, <b>Daily Challenge</b>, <b>Progress</b> &amp; <b>Leaderboard</b> anytime\n\n"
-        f"👇 <b>Choose your academic year or a study tool below:</b>",
+        f"<b>✨ እንዴት መጀመር ይቻላል?</b>\n"
+        f"• <b>Pick Your Year:</b> ለ <b>modules</b>፣ <b>notes</b>፣ <b>exams</b> እና <b>quizzes</b> የ <b>1st</b>፣ <b>2nd</b> ወይም <b>3rd Year</b> ይክፈቱ\n"
+        f"• <b>Universal Tools:</b> በማንኛውም ጊዜ <b>AI Study &amp; Help</b>፣ <b>Daily Challenge</b>፣ <b>Progress</b> እና <b>Leaderboard</b> ይጠቀሙ\n\n"
+        f"👇 <b>ከታች academic year ወይም study tool ይምረጡ፦</b>",
         reply_markup=build_main_menu(message.from_user.id),
         parse_mode="HTML",
         disable_web_page_preview=True,
@@ -383,7 +387,7 @@ async def cb_year_resource_category(callback: CallbackQuery, state: FSMContext):
         return
 
     year_num = _parse_year_num(parts[1])
-    cat_key = parts[2]
+    cat_key = parts[2].strip().lower()
     year_label = YEAR_LABELS[year_num]
 
     # COC is strictly for 1st Year only
@@ -392,17 +396,26 @@ async def cb_year_resource_category(callback: CallbackQuery, state: FSMContext):
         return
 
     if cat_key == "coc":
-        # Reuse existing COC track handler if available
-        callback.data = "res_cat:coc"
-        await cb_resources_hub(callback, state)
+        from student_resources import cb_res_category
+        callback.data = f"res_cat:coc:{year_num}"
+        await cb_res_category(callback, state)
         return
 
-    cat_titles = {
-        "worksheets": "📋 Worksheets",
-        "atirera": "📄 አጤሬራ",
-        "refbooks": "📚 Reference Books",
+    cat_norm_map = {
+        "worksheets": "worksheet",
+        "worksheet": "worksheet",
+        "atirera": "atirera",
+        "refbooks": "refbook",
+        "refbook": "refbook",
     }
-    cat_label = cat_titles.get(cat_key, "📂 Study Resources")
+    norm_cat = cat_norm_map.get(cat_key, cat_key)
+
+    cat_titles = {
+        "worksheet": "📋 Worksheets",
+        "atirera": "📄 አጤሬራ",
+        "refbook": "📚 Reference Books",
+    }
+    cat_label = cat_titles.get(norm_cat, "📂 Study Resources")
 
     async with AsyncSessionLocal() as db:
         courses = await get_all_courses_for_feature(db, "more_resources", year_level=year_label)
@@ -422,7 +435,7 @@ async def cb_year_resource_category(callback: CallbackQuery, state: FSMContext):
         row.append(
             InlineKeyboardButton(
                 text=f"📚 {c.name}",
-                callback_data=f"yr_rcrs:{year_num}:{cat_key}:{c.id}",
+                callback_data=f"yr_rcrs:{year_num}:{norm_cat}:{c.id}",
             )
         )
         if len(row) == 2:
@@ -453,8 +466,10 @@ async def cb_year_resource_course(callback: CallbackQuery):
 
     cat_titles = {
         "worksheets": "📋 Worksheets",
+        "worksheet": "📋 Worksheets",
         "atirera": "📄 አጤሬራ",
         "refbooks": "📚 Reference Books",
+        "refbook": "📚 Reference Books",
     }
     cat_label = cat_titles.get(cat_key, "📂 Study Resources")
 
@@ -469,14 +484,6 @@ async def cb_year_resource_course(callback: CallbackQuery):
         if not feature or not feature.is_enabled:
             await callback.answer("Study Resources is currently disabled.", show_alert=True)
             return
-        if not allowed:
-            await _show_premium_required_card(
-                callback,
-                cat_label,
-                f"{year_label} · {cat_label}",
-                f"yrcat:{year_num}:{cat_key}",
-            )
-            return
 
         resources = (await db.execute(
             select(LearningResource)
@@ -489,11 +496,12 @@ async def cb_year_resource_course(callback: CallbackQuery):
             .order_by(Chapter.chapter_number, LearningResource.id)
         )).scalars().all()
 
-        # Match category keyword in title if tagged, otherwise show all published more_resources for that course
         cat_keywords = {
             "worksheets": ["worksheet"],
+            "worksheet": ["worksheet"],
             "atirera": ["atirera", "አጤሬራ"],
             "refbooks": ["book", "reference", "textbook"],
+            "refbook": ["book", "reference", "textbook"],
         }
         keywords = cat_keywords.get(cat_key, [])
         filtered = [
@@ -501,6 +509,9 @@ async def cb_year_resource_course(callback: CallbackQuery):
             if any(kw in (r.title or "").lower() for kw in keywords)
         ]
         display_resources = filtered if filtered else list(resources)
+
+    # Allow navigating to file buttons first; entitlement is checked when opening a resource
+    _ = allowed
 
     await callback.answer()
     if not display_resources:
@@ -512,7 +523,7 @@ async def cb_year_resource_course(callback: CallbackQuery):
         return
 
     buttons = [
-        [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}")]
+        [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}:{year_num}")]
         for res in display_resources[:12]
     ]
     buttons.append(back_and_home_row(f"yrcat:{year_num}:{cat_key}"))
@@ -950,6 +961,7 @@ def build_paginated_resources_keyboard(
     page: int = 0,
     scope: str = "crs",
     scope_id: int = 0,
+    year_num: int | None = None,
 ) -> tuple[InlineKeyboardMarkup, int, int]:
     total_items = len(resources)
     total_pages = max(1, (total_items + RESOURCES_PER_PAGE - 1) // RESOURCES_PER_PAGE)
@@ -959,9 +971,10 @@ def build_paginated_resources_keyboard(
     end_idx = start_idx + RESOURCES_PER_PAGE
     page_items = resources[start_idx:end_idx]
     remaining_after = max(0, total_items - end_idx)
+    yr_suffix = f":{year_num}" if year_num is not None else ""
 
     rows: list[list[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}")]
+        [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}{yr_suffix}")]
         for res in page_items
     ]
 
@@ -969,21 +982,21 @@ def build_paginated_resources_keyboard(
         rows.append([
             InlineKeyboardButton(
                 text=f"More ({remaining_after} more) ➡️",
-                callback_data=f"rpage:{scope}:{scope_id}:{course_id}:1",
+                callback_data=f"rpage:{scope}:{scope_id}:{course_id}:1{yr_suffix}",
             )
         ])
     elif current_page > 0:
         step_row: list[InlineKeyboardButton] = [
             InlineKeyboardButton(
                 text="⬅️ Previous",
-                callback_data=f"rpage:{scope}:{scope_id}:{course_id}:{current_page - 1}",
+                callback_data=f"rpage:{scope}:{scope_id}:{course_id}:{current_page - 1}{yr_suffix}",
             )
         ]
         if remaining_after > 0:
             step_row.append(
                 InlineKeyboardButton(
                     text="Next ➡️",
-                    callback_data=f"rpage:{scope}:{scope_id}:{course_id}:{current_page + 1}",
+                    callback_data=f"rpage:{scope}:{scope_id}:{course_id}:{current_page + 1}{yr_suffix}",
                 )
             )
         rows.append(step_row)
@@ -994,12 +1007,13 @@ def build_paginated_resources_keyboard(
 
 @router.callback_query(F.data.startswith("rpage:"))
 async def cb_paginate_resources(callback: CallbackQuery):
-    parts = callback.data.split(":", 4)
+    parts = callback.data.split(":")
     if len(parts) < 5:
         await callback.answer("Invalid resource page.", show_alert=True)
         return
 
-    _, scope, scope_id_str, course_id_str, page_str = parts
+    _, scope, scope_id_str, course_id_str, page_str = parts[:5]
+    year_num = _parse_year_num(parts[5]) if len(parts) >= 6 else None
     try:
         scope_id = int(scope_id_str)
         course_id = int(course_id_str)
@@ -1009,7 +1023,6 @@ async def cb_paginate_resources(callback: CallbackQuery):
         return
 
     async with AsyncSessionLocal() as db:
-        student = await get_or_create_student(db, callback.from_user)
         if scope != "chp":
             await callback.answer("Use the course button to browse pages.", show_alert=True)
             return
@@ -1032,27 +1045,21 @@ async def cb_paginate_resources(callback: CallbackQuery):
             return
 
         feature_key = resources[0].feature_key
-        allowed, feature = await check_feature_entitlement(db, student, feature_key)
+        feature = (await db.execute(select(FeatureConfig).where(FeatureConfig.key == feature_key))).scalar_one_or_none()
         if not feature or not feature.is_enabled:
             await callback.answer("This feature is currently disabled.", show_alert=True)
             return
-        if not allowed:
-            await _show_premium_required_card(
-                callback,
-                feature.title,
-                f"Chapter {chapter.chapter_number}",
-                f"crs:{feature_key}:{course_id}",
-            )
-            return
 
         await callback.answer()
+        yr_suffix = f":{year_num}" if year_num is not None else ""
         kb, page_num, total_pages = build_paginated_resources_keyboard(
             resources=resources,
             course_id=course_id,
-            back_cb=f"crs:{feature_key}:{course_id}",
+            back_cb=f"crs:{feature_key}:{course_id}{yr_suffix}",
             page=target_page,
             scope="chp",
             scope_id=scope_id,
+            year_num=year_num,
         )
         header = (
             f"<b>{feature.title}</b> → <b>Chapter {chapter.chapter_number}</b> "
@@ -1076,16 +1083,12 @@ async def cb_paginate_direct_resources(callback: CallbackQuery):
     back_cb = f"yr_feat:{year_num}:{feature_key}" if year_num else f"feat:{feature_key}"
 
     async with AsyncSessionLocal() as db:
-        student = await get_or_create_student(db, callback.from_user)
-        allowed, feature = await check_feature_entitlement(db, student, feature_key)
+        feature = (await db.execute(select(FeatureConfig).where(FeatureConfig.key == feature_key))).scalar_one_or_none()
         course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
         course_label = html.escape(course.name) if course else "Course"
 
         if not feature or not feature.is_enabled:
             await callback.answer("This feature is currently disabled.", show_alert=True)
-            return
-        if not allowed:
-            await _show_premium_required_card(callback, feature.title, course_label, back_cb)
             return
 
         stmt = (
@@ -1114,7 +1117,7 @@ async def cb_paginate_direct_resources(callback: CallbackQuery):
 
     yr_suffix = f":{year_num}" if year_num is not None else ""
     rows: list[list[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}")]
+        [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}{yr_suffix}")]
         for res in page_items
     ]
 
@@ -1150,7 +1153,7 @@ async def cb_paginate_direct_resources(callback: CallbackQuery):
     )
 
 
-# --- 4. Course Selection (Gate on Course Tap for Direct Features; Show Chapters for Chapter Features) ---
+# --- 4. Course Selection (Navigate to Final Selection Before Plan Check on Content) ---
 @router.callback_query(F.data.startswith("crs:"))
 async def cb_select_course(callback: CallbackQuery):
     parts = callback.data.split(":")
@@ -1165,8 +1168,7 @@ async def cb_select_course(callback: CallbackQuery):
     yr_suffix = f":{year_num}" if year_num is not None else ""
 
     async with AsyncSessionLocal() as db:
-        student = await get_or_create_student(db, callback.from_user)
-        allowed, feature = await check_feature_entitlement(db, student, feature_key)
+        feature = (await db.execute(select(FeatureConfig).where(FeatureConfig.key == feature_key))).scalar_one_or_none()
         if not feature or not feature.is_enabled:
             await callback.answer("Feature is currently disabled.", show_alert=True)
             return
@@ -1179,15 +1181,6 @@ async def cb_select_course(callback: CallbackQuery):
         safe_course = html.escape(course.name)
 
         if is_direct_feature(feature_key):
-            if not allowed:
-                await _show_premium_required_card(
-                    callback,
-                    feature.title,
-                    f"{feature.title} · {course.name}",
-                    back_cb,
-                )
-                return
-
             stmt = (
                 select(LearningResource)
                 .join(Chapter, LearningResource.chapter_id == Chapter.id)
@@ -1211,7 +1204,7 @@ async def cb_select_course(callback: CallbackQuery):
             await callback.answer()
             total_pages = max(1, (len(resources) + RESOURCES_PER_PAGE - 1) // RESOURCES_PER_PAGE)
             rows_with_feat: list[list[InlineKeyboardButton]] = [
-                [InlineKeyboardButton(text=f"📄 {res_obj.title}", callback_data=f"res:{res_obj.id}:{course_id}")]
+                [InlineKeyboardButton(text=f"📄 {res_obj.title}", callback_data=f"res:{res_obj.id}:{course_id}{yr_suffix}")]
                 for res_obj in resources[:RESOURCES_PER_PAGE]
             ]
             remaining_after = max(0, len(resources) - RESOURCES_PER_PAGE)
@@ -1261,7 +1254,7 @@ async def cb_select_course(callback: CallbackQuery):
         )
 
 
-# --- 5. Chapter Selection (Gate on Chapter Tap for Chapter Features) ---
+# --- 5. Chapter Selection (Allow Navigation Up to Final Action; Gate Before Delivery) ---
 @router.callback_query(F.data.startswith("chp:"))
 async def cb_select_chapter(callback: CallbackQuery):
     parts = callback.data.split(":")
@@ -1288,32 +1281,12 @@ async def cb_select_chapter(callback: CallbackQuery):
             await callback.answer("Chapter not found.", show_alert=True)
             return
 
-        chapter_tuples = await get_chapters_with_content_status(db, course_id, feature_key)
-        has_content = next((has_c for ch, has_c in chapter_tuples if ch.id == chapter_id), False)
-        if not has_content:
-            await callback.answer()
-            course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
-            subject_str = f"{course.name} · Chapter {chapter.chapter_number}" if course else f"Chapter {chapter.chapter_number}"
-            await safe_edit_message(
-                callback,
-                build_coming_soon_message(feature.title, subject_str),
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[back_and_home_row(course_back_cb)]),
-            )
-            return
-
-        if not allowed:
-            await _show_premium_required_card(
-                callback,
-                feature.title,
-                f"{feature.title} · Chapter {chapter.chapter_number}",
-                course_back_cb,
-            )
-            return
+        course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
+        course_label = html.escape(course.name) if course else "Course"
+        subject_str = f"{course.name} · Chapter {chapter.chapter_number}" if course else f"Chapter {chapter.chapter_number}"
 
         if feature_key == "quiz":
             await callback.answer()
-            course = (await db.execute(select(Course).where(Course.id == course_id))).scalar_one_or_none()
-            course_label = html.escape(course.name) if course else "Course"
             chapter_label = (
                 f"Chapter {chapter.chapter_number}"
                 + (f": {html.escape(chapter.title)}" if getattr(chapter, "title", None) else "")
@@ -1350,13 +1323,14 @@ async def cb_select_chapter(callback: CallbackQuery):
             for lvl in active_levels:
                 key_l = lvl.lower()
                 display_lvl = label_by_lower.get(key_l, lvl)
-                cnt = counts_lower.get(key_l, 0)
+                cnt = counts_lower.get(key_l, 0) if allowed else 0
                 icon = level_badges.get(key_l, "⚡")
-                count_lines.append(f"• {icon} {html.escape(display_lvl)}: <b>{cnt}</b> {'question' if cnt == 1 else 'questions'}")
+                count_text = f"<b>{cnt}</b> {'question' if cnt == 1 else 'questions'}" if allowed else "<i>Locked</i>"
+                count_lines.append(f"• {icon} {html.escape(display_lvl)}: {count_text}")
                 buttons.append([
                     InlineKeyboardButton(
-                        text=f"{icon} {display_lvl} ({cnt})",
-                        callback_data=f"qlvl:{chapter_id}:{display_lvl}",
+                        text=f"{icon} {display_lvl}" + (f" ({cnt})" if allowed else ""),
+                        callback_data=f"qlvl:{chapter_id}:{display_lvl}:{course_id}:{year_num or 0}",
                     )
                 ])
 
@@ -1375,14 +1349,26 @@ async def cb_select_chapter(callback: CallbackQuery):
             return
 
         if feature_key == "flashcards":
+            await callback.answer()
             cards = (await db.execute(
                 select(Flashcard).where(Flashcard.chapter_id == chapter_id, Flashcard.is_published == True)
             )).scalars().all()
-            if not cards:
-                await callback.answer("No flashcards available.", show_alert=True)
+            if not allowed:
+                await _show_premium_required_card(
+                    callback,
+                    feature.title,
+                    f"{feature.title} · {subject_str}",
+                    course_back_cb,
+                )
                 return
-            await callback.answer()
-            await render_flashcard(callback, cards, 0, course_id, chapter_id, show_back=False)
+            if not cards:
+                await safe_edit_message(
+                    callback,
+                    build_coming_soon_message(feature.title, subject_str),
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[back_and_home_row(course_back_cb)]),
+                )
+                return
+            await render_flashcard(callback, cards, 0, course_id, chapter_id, show_back=False, year_num=year_num)
             return
 
         await callback.answer()
@@ -1394,8 +1380,27 @@ async def cb_select_chapter(callback: CallbackQuery):
             )
         )).scalars().all()
 
+        if not allowed:
+            if not resources:
+                # Even if no resources exist yet, let non-entitled user see the upgrade prompt rather than coming soon
+                await _show_premium_required_card(
+                    callback,
+                    feature.title,
+                    f"{feature.title} · {subject_str}",
+                    course_back_cb,
+                )
+                return
+
+        if not resources:
+            await safe_edit_message(
+                callback,
+                build_coming_soon_message(feature.title, subject_str),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[back_and_home_row(course_back_cb)]),
+            )
+            return
+
         buttons = [
-            [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}")]
+            [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}{yr_suffix}")]
             for res in resources
         ]
         buttons.append(back_and_home_row(course_back_cb))
@@ -1448,24 +1453,39 @@ async def _send_learning_resource(
     )
 
 
-# --- 6. Resource Delivery ---
+# --- 6. Resource Delivery (Check Entitlement Before Content Availability) ---
 @router.callback_query(F.data.startswith("res:"))
 async def cb_deliver_resource(callback: CallbackQuery):
-    _, res_id_str, _ = callback.data.split(":", 2)
-    res_id = int(res_id_str)
+    parts = callback.data.split(":")
+    res_id = int(parts[1])
+    course_id = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else 0
+    year_num = _parse_year_num(parts[3]) if len(parts) >= 4 else None
+    back_cb = f"yr:{year_num}" if year_num else (f"crs:modules:{course_id}" if course_id else "nav:main")
 
     async with AsyncSessionLocal() as db:
         student = await get_or_create_student(db, callback.from_user)
         resource = (
             await db.execute(select(LearningResource).where(LearningResource.id == res_id))
         ).scalar_one_or_none()
-        if not resource or not resource.is_published:
+        if not resource:
             await callback.answer("Resource not found.", show_alert=True)
             return
 
         allowed, feature = await check_feature_entitlement(db, student, resource.feature_key)
-        if not allowed and not getattr(resource, "is_free_override", False):
-            await callback.answer("🔒 Active Premium subscription required.", show_alert=True)
+        is_entitled = bool(allowed or getattr(resource, "is_free_override", False))
+
+        if not is_entitled:
+            feat_title = feature.title if feature else "Study Resource"
+            await _show_premium_required_card(callback, feat_title, resource.title or "Resource", back_cb)
+            return
+
+        if not resource.is_published:
+            await callback.answer()
+            await safe_edit_message(
+                callback,
+                build_coming_soon_message(feature.title if feature else "Resource", resource.title or "this item"),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[back_and_home_row(back_cb)]),
+            )
             return
 
         is_protected = bool(
@@ -1477,21 +1497,32 @@ async def cb_deliver_resource(callback: CallbackQuery):
         await _send_learning_resource(callback, resource, feature, is_protected)
 
 
-# --- 7. Quiz Engine ---
+# --- 7. Quiz Engine (Check Entitlement Before Checking Question Availability) ---
 @router.callback_query(F.data.startswith("qlvl:"))
 async def cb_start_timed_quiz(callback: CallbackQuery, state: FSMContext):
-    _, chapter_id_str, level = callback.data.split(":", 2)
-    chapter_id = int(chapter_id_str)
+    parts = callback.data.split(":")
+    chapter_id = int(parts[1])
+    level = parts[2]
+    course_id_param = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else 0
+    year_num = _parse_year_num(parts[4]) if len(parts) >= 5 and parts[4] != "0" else None
 
     async with AsyncSessionLocal() as db:
         student = await get_or_create_student(db, callback.from_user)
-        allowed, _ = await check_feature_entitlement(db, student, "quiz")
-        if not allowed:
-            await callback.answer("🔒 Premium subscription required.", show_alert=True)
-            return
-
+        allowed, feature = await check_feature_entitlement(db, student, "quiz")
         chap = (await db.execute(select(Chapter).where(Chapter.id == chapter_id))).scalar_one_or_none()
-        course_id = chap.course_id if chap else 0
+        course_id = chap.course_id if chap else course_id_param
+        yr_suffix = f":{year_num}" if year_num is not None else ""
+        back_target = f"crs:quiz:{course_id}{yr_suffix}" if course_id else "nav:main"
+
+        if not allowed:
+            chap_label = f"Chapter {chap.chapter_number}" if chap else "this chapter"
+            await _show_premium_required_card(
+                callback,
+                feature.title if feature else "Timed Quiz",
+                f"{chap_label} ({level})",
+                back_target,
+            )
+            return
 
         questions = (await db.execute(
             select(QuizQuestion).where(
@@ -1503,7 +1534,6 @@ async def cb_start_timed_quiz(callback: CallbackQuery, state: FSMContext):
 
         if not questions:
             await callback.answer()
-            back_target = f"chp:quiz:{course_id}:{chapter_id}" if course_id else "nav:main"
             chap_label = f"Chapter {chap.chapter_number}" if chap else "this chapter"
             await safe_edit_message(
                 callback,
@@ -1529,6 +1559,7 @@ async def cb_start_timed_quiz(callback: CallbackQuery, state: FSMContext):
     await state.update_data(
         chapter_id=chapter_id,
         course_id=course_id,
+        year_num=year_num,
         level=level,
         questions=q_list,
         current_index=0,
@@ -1621,6 +1652,8 @@ async def cb_finish_quiz(callback: CallbackQuery, state: FSMContext):
     total_q = len(questions)
     chapter_id = int(data.get("chapter_id", 0))
     level = str(data.get("level", "Medium"))
+    year_num = data.get("year_num")
+    yr_suffix = f":{year_num}" if year_num is not None else ""
 
     accuracy_pct = (score / total_q * 100.0) if total_q > 0 else 0.0
     xp_earned = (score * 15) + 5
@@ -1658,12 +1691,12 @@ async def cb_finish_quiz(callback: CallbackQuery, state: FSMContext):
 
     kb_rows: list[list[InlineKeyboardButton]] = [
         [
-            InlineKeyboardButton(text="🔁 Retry Level", callback_data=f"qlvl:{chapter_id}:{level}"),
+            InlineKeyboardButton(text="🔁 Retry Level", callback_data=f"qlvl:{chapter_id}:{level}:{course_id}:{year_num or 0}"),
             InlineKeyboardButton(text="🏆 Leaderboard", callback_data="nav:leaderboard:weekly"),
         ]
     ]
     if course_id:
-        kb_rows.append([InlineKeyboardButton(text="⬅️ Back to Chapters", callback_data=f"crs:quiz:{course_id}")])
+        kb_rows.append([InlineKeyboardButton(text="⬅️ Back to Chapters", callback_data=f"crs:quiz:{course_id}{yr_suffix}")])
     kb_rows.append([InlineKeyboardButton(text="🏠 Main Menu", callback_data="nav:main")])
 
     safe_level = html.escape(level)
@@ -1681,17 +1714,26 @@ async def cb_finish_quiz(callback: CallbackQuery, state: FSMContext):
 
 
 # --- 8. Flashcards ---
-async def render_flashcard(callback: CallbackQuery, cards, index: int, course_id: int, chapter_id: int, show_back: bool):
+async def render_flashcard(
+    callback: CallbackQuery,
+    cards,
+    index: int,
+    course_id: int,
+    chapter_id: int,
+    show_back: bool,
+    year_num: int | None = None,
+):
     card = cards[index]
-    flip_cb = f"fc:{course_id}:{chapter_id}:{index}:{'0' if show_back else '1'}"
+    yr_suffix = f":{year_num}" if year_num is not None else ""
+    flip_cb = f"fc:{course_id}:{chapter_id}:{index}:{'0' if show_back else '1'}{yr_suffix}"
     nav_row = []
     if index > 0:
-        nav_row.append(InlineKeyboardButton(text="⬅️ Prev", callback_data=f"fc:{course_id}:{chapter_id}:{index-1}:0"))
+        nav_row.append(InlineKeyboardButton(text="⬅️ Prev", callback_data=f"fc:{course_id}:{chapter_id}:{index-1}:0{yr_suffix}"))
     nav_row.append(InlineKeyboardButton(text="🔄 Flip", callback_data=flip_cb))
     if index < len(cards) - 1:
-        nav_row.append(InlineKeyboardButton(text="Next ➡️", callback_data=f"fc:{course_id}:{chapter_id}:{index+1}:0"))
+        nav_row.append(InlineKeyboardButton(text="Next ➡️", callback_data=f"fc:{course_id}:{chapter_id}:{index+1}:0{yr_suffix}"))
 
-    kb = InlineKeyboardMarkup(inline_keyboard=[nav_row, back_and_home_row(f"crs:flashcards:{course_id}")])
+    kb = InlineKeyboardMarkup(inline_keyboard=[nav_row, back_and_home_row(f"crs:flashcards:{course_id}{yr_suffix}")])
     body = card.back_text if show_back else card.front_text
     side_label = "Back (Answer)" if show_back else "Front (Prompt)"
     await safe_edit_message(
@@ -1703,16 +1745,28 @@ async def render_flashcard(callback: CallbackQuery, cards, index: int, course_id
 
 @router.callback_query(F.data.startswith("fc:"))
 async def cb_flashcard_step(callback: CallbackQuery):
-    await callback.answer()
-    _, c_id, ch_id, idx_s, b_s = callback.data.split(":", 4)
+    parts = callback.data.split(":")
+    _, c_id, ch_id, idx_s, b_s = parts[:5]
+    year_num = _parse_year_num(parts[5]) if len(parts) >= 6 else None
     async with AsyncSessionLocal() as db:
+        student = await get_or_create_student(db, callback.from_user)
+        allowed, feature = await check_feature_entitlement(db, student, "flashcards")
+        if not allowed:
+            await _show_premium_required_card(
+                callback,
+                feature.title if feature else "Flashcards",
+                f"Chapter {ch_id} Flashcards",
+                f"crs:flashcards:{c_id}",
+            )
+            return
         cards = (await db.execute(
             select(Flashcard).where(Flashcard.chapter_id == int(ch_id), Flashcard.is_published == True)
         )).scalars().all()
     if not cards:
         await callback.answer("No flashcards available.", show_alert=True)
         return
-    await render_flashcard(callback, cards, int(idx_s), int(c_id), int(ch_id), (b_s == "1"))
+    await callback.answer()
+    await render_flashcard(callback, cards, int(idx_s), int(c_id), int(ch_id), (b_s == "1"), year_num=year_num)
 
 
 # --- 9. Membership & Payments ---
@@ -2036,26 +2090,35 @@ async def cb_admin_review_payment(callback: CallbackQuery):
         if not receipt or receipt.status != "PENDING":
             await callback.answer("Already processed.", show_alert=True)
             return
-        student = (await db.execute(select(Student).where(Student.telegram_id == receipt.student_id))).scalar_one()
-        plan = (await db.execute(select(SubscriptionPlan).where(SubscriptionPlan.code == receipt.plan_code))).scalar_one()
+        student = (await db.execute(select(Student).where(Student.telegram_id == receipt.student_id))).scalar_one_or_none()
+        plan = (await db.execute(select(SubscriptionPlan).where(SubscriptionPlan.code == receipt.plan_code))).scalar_one_or_none()
 
         if action == "approve":
             receipt.status = "APPROVED"
-            student.plan_code = plan.code
-            student.subscription_expires_at = datetime.utcnow() + timedelta(days=plan.duration_days)
+            if student:
+                student.plan_code = receipt.plan_code
+                days = int(plan.duration_days) if plan and getattr(plan, "duration_days", None) else 30
+                student.subscription_expires_at = datetime.utcnow() + timedelta(days=days)
             await db.commit()
             await callback.answer("Approved!")
-            await callback.bot.send_message(
-                student.telegram_id,
-                f"🎉 <b>Payment Approved!</b> Plan {html.escape(plan.name)} active.\n📢 Channel: <a href=\"{CHANNEL_URL}\">{CHANNEL_HANDLE}</a>",
-                parse_mode="HTML",
-                disable_web_page_preview=True,
-            )
+            try:
+                plan_title = html.escape(plan.name if plan else receipt.plan_code)
+                await callback.bot.send_message(
+                    receipt.student_id,
+                    f"🎉 <b>Payment Approved!</b> Plan {plan_title} active.\n📢 Channel: <a href=\"{CHANNEL_URL}\">{CHANNEL_HANDLE}</a>",
+                    parse_mode="HTML",
+                    disable_web_page_preview=True,
+                )
+            except Exception:
+                pass
         else:
             receipt.status = "REJECTED"
             await db.commit()
             await callback.answer("Rejected.")
-            await callback.bot.send_message(student.telegram_id, "⚠️ Payment receipt rejected.", parse_mode="HTML")
+            try:
+                await callback.bot.send_message(receipt.student_id, "⚠️ Payment receipt rejected.", parse_mode="HTML")
+            except Exception:
+                pass
     try:
         safe_admin_name = html.escape(callback.from_user.first_name or "Admin")
         await callback.message.edit_caption(
@@ -2172,11 +2235,6 @@ async def cb_my_progress(callback: CallbackQuery):
         back_and_home_row("nav:main"),
     ])
     await safe_edit_message(callback, text, reply_markup=kb)
-
-
-@router.callback_query(F.data == "nav:ai_help")
-async def cb_nav_ai_help(callback: CallbackQuery, state: FSMContext):
-    await show_ai_suite(callback, state)
 
 
 # --- 11. Daily Challenge ---
@@ -2475,10 +2533,6 @@ async def cb_help(callback: CallbackQuery, state: FSMContext):
         [InlineKeyboardButton(text=label, callback_data=f"sup:cat:{key}")]
         for key, (label, _) in SUPPORT_TOPICS.items()
     ]
-    rows.append([
-        InlineKeyboardButton(text="🤖 AI Help", callback_data="nav:ai_help"),
-        InlineKeyboardButton(text="👥 Community & Channel", callback_data="nav:community"),
-    ])
     rows.append(back_and_home_row("nav:main"))
 
     text = (
@@ -2642,6 +2696,7 @@ async def cb_referral(callback: CallbackQuery):
     )
     await safe_edit_message(callback, text, reply_markup=build_referral_kb(info["code"], info["link"]))
 
+
 @router.callback_query(F.data == "ref:copy_code")
 async def cb_ref_copy_code(callback: CallbackQuery):
     async with AsyncSessionLocal() as db:
@@ -2726,11 +2781,11 @@ async def cb_open_community(callback: CallbackQuery, state: FSMContext):
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="📣 Telegram Channel", url="https://t.me/QineSystems"),
-            InlineKeyboardButton(text="💬 Student Group", url="https://t.me/QineSystems_fresh"),
+            InlineKeyboardButton(text="💬 Student Group", url="https://t.me/Fresh_QineSystems"),
         ],
         [
             InlineKeyboardButton(text="▶️ YouTube Channel", url="https://www.youtube.com/@qinesystems"),
-            InlineKeyboardButton(text="🌐 Official Website", url="https://qinesystems.vercel.app"),
+            InlineKeyboardButton(text="🌐 Official Website", url="https://qinesystems.onrender.com"),
         ],
         back_and_home_row("nav:help"),
     ])
