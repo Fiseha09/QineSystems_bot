@@ -524,6 +524,12 @@ async def cb_year_resource_course(callback: CallbackQuery):
             await callback.answer("Course not found.", show_alert=True)
             return
 
+        student = await get_or_create_student(db, callback.from_user)
+        allowed, feature = await check_feature_entitlement(db, student, "more_resources")
+        if feature and not getattr(feature, "is_enabled", True):
+            await callback.answer("Study Resources is currently disabled.", show_alert=True)
+            return
+
         resources = (await db.execute(
             select(LearningResource)
             .join(Chapter, LearningResource.chapter_id == Chapter.id)
@@ -549,8 +555,17 @@ async def cb_year_resource_course(callback: CallbackQuery):
         ]
         display_resources = filtered if filtered else list(resources)
 
-    await callback.answer()
     if not display_resources:
+        if not allowed:
+            await _show_premium_required_card(
+                callback,
+                feature.title if feature else cat_label,
+                f"{course.name} ({year_label}) · {cat_label}",
+                f"yrcat:{year_num}:{cat_key}",
+            )
+            return
+
+        await callback.answer()
         await safe_edit_message(
             callback,
             build_coming_soon_message(cat_label, f"{course.name} ({year_label})"),
@@ -558,6 +573,7 @@ async def cb_year_resource_course(callback: CallbackQuery):
         )
         return
 
+    await callback.answer()
     # Navigate all the way to the resource buttons; entitlement & presence are checked when tapped
     buttons = [
         [InlineKeyboardButton(text=f"📄 {res.title}", callback_data=f"res:{res.id}:{course_id}:{year_num}")]
@@ -570,8 +586,7 @@ async def cb_year_resource_course(callback: CallbackQuery):
         f"<b>{cat_label}</b> → <b>{html.escape(course.name)}</b> (<i>{year_label}</i>)\nፋይል ለመክፈት ይጫኑ:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons),
     )
-
-
+    
 @router.callback_query(F.data.startswith("yr_feat:"))
 async def cb_year_feature_courses(callback: CallbackQuery, state: FSMContext):
     parts = callback.data.split(":", 2)
@@ -1875,21 +1890,21 @@ async def cb_membership(callback: CallbackQuery):
 
     comparison_lines = [
         "💎 <b>QineSystems Premium Membership</b>",
-        "የጥናት ልምድዎን ወደ ላቀ ደረጃ ያሳድጉ።",
-        f"Current Plan: <b>{plan_badge}</b>",
+        "<i>የጥናት ልምድዎን ወደ ላቀ ደረጃ ያሳድጉ።</i>",
+        f"📌 <b>Current Plan:</b> {plan_badge}",
         "",
         "<b>👑 Qine Plus — 300 ETB</b>",
-        "• ⏱ Timed Quizzes with Explanations",
-        "• 🎓 Final Exams &amp; Flashcards",
-        "• 🎯 Exam Trainer &amp; Study Tools",
+        "• ⏱ <b>Timed Quizzes</b> ከሙሉ ማብራሪያ (Explanations) ጋር",
+        "• 🎓 <b>Final Exams</b> እና <b>Flashcards</b>",
+        "• 🎯 <b>Exam Trainer</b> እና <b>Study Tools</b>",
         "",
         "<b>💎 Qine Pro — 500 ETB</b>",
-        "• ✨ Everything in Qine Plus",
-        "• 🤖 Full AI Study Assistant Suite",
-        "• 🚀 Higher AI Usage Limits",
-        "• 📄 AI-Powered Document Q&amp;A",
+        "• ✨ በ <b>Qine Plus</b> ውስጥ ያሉ ሁሉም አገልግሎቶች",
+        "• 🤖 ሙሉ <b>AI Study Assistant Suite</b>",
+        "• 🚀 ከፍ ያለ <b>AI Usage Limits</b>",
+        "• 📄 <b>AI-Powered Document Q&amp;A</b> (PDF/Note ጥያቄና መልስ)",
         "",
-        "<i>Select a plan below to view payment options and activate your benefits:</i>",
+        "👇 <i>የክፍያ አማራጮችን ለማየት እና ጥቅልዎን activate ለማድረግ ከታች plan ይምረጡ፦</i>",
     ]
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
@@ -2161,10 +2176,16 @@ async def cb_admin_review_payment(callback: CallbackQuery):
                 plan_title = html.escape(plan.name if plan else receipt.plan_code)
                 await callback.bot.send_message(
                     receipt.student_id,
-                    f"🎉 <b>ክፍያዎ ተረጋግጧል! (Payment Approved!)</b> Plan {plan_title} active.\n📢 Channel: <a href=\"{CHANNEL_URL}\">{CHANNEL_HANDLE}</a>",
+                    f"🎉 <b>Congratulations! Your payment has been approved!, ክፍያዎ ተረጋግጧል</b>\n"
+                    f"💎 <b>Active Plan:</b> <code>{plan_title}</code>\n\n"
+                    f"የ <b>{plan_title}</b> ጥቅልዎ አሁን ገቢራዊ (active) ሆኗል። ከዚህ በታች ያሉትን ጠቃሚ መረጃዎች እና ሊንኮች ይመልከቱ፦\n\n"
+                    f"📢 <b>Updates Channel:</b> <a href=\"{CHANNEL_URL}\">{CHANNEL_HANDLE}</a>\n"
+                    f"🔒 <b>Restricted Classroom Group:</b> <a href=\"https://t.me/+LtlUPXH9nuNlZmM0\">Join Private Group</a>\n\n"
+                    f"⚠️ <i>ማሳሰቢያ፦ ይህ ግሩፕ ተጨማሪ ጠቃሚ resources፣ መረጃዎች እና study tools የሚገኙበት ልዩ የክፍል ግሩፕ ነው። እባክዎ ይህን ሊንክ ለጓደኞችዎ አያጋሩ (Never share this link)።</i>\n\n"
+                    f"🛠 <b>ድጋፍ / Support:</b> ችግር ወይም ጥያቄ ካጋጠመዎት (If any issue/problem) በ <b>@QineSystemsSupport</b> ያግኙን።",
                     parse_mode="HTML",
                     disable_web_page_preview=True,
-                )
+            )
             except Exception:
                 pass
         else:
@@ -2233,7 +2254,7 @@ async def cb_my_progress(callback: CallbackQuery):
     if total_quizzes == 0:
         readiness_tag = "🌱 Getting Started"
         recommendation = (
-            "Pick your academic year (1st, 2nd, or 3rd Year) to take a chapter quiz or try today's "
+            "Pick your academic year (1st, 2nd) to take a chapter quiz or try today's "
             "Daily Challenge to earn your first XP and set a baseline."
         )
     elif accuracy_pct < 55.0:

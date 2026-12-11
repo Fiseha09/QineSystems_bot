@@ -685,13 +685,13 @@ async def cb_open_ai_help(callback: CallbackQuery, state: FSMContext):
 
     basic_guide = (
         "🆘 <b>QineSystems AI-Assisted Help</b>\n\n"
-        "<b>Basic Guide to QineSystems:</b>\n\n"
-        "• <b>1st / 2nd / 3rd Year Hubs:</b> Browse year-specific courses, chapters, notes, exams, and study files (COC Past Exams apply to 1st Year only).\n"
-        "• <b>Quizzes &amp; Daily Challenge:</b> Practice questions to test your understanding and track your progress.\n"
-        "• <b>Qine AI Suite:</b> Study with <b>Qine</b> across 8 modes and attach a Course or Resource/PDF for context.\n"
-        "• <b>Free vs. Premium:</b> Free users get baseline access and daily quota; paid plans increase daily AI limits and unlock premium features after receipt approval.\n"
-        "• <b>Support:</b> Use <b>Support &amp; Community</b> for direct tickets, or ask any question right here in chat.\n\n"
-        "Tap a button below <b>or type any question</b> to ask <b>Qine</b>:"
+        "<b>መሰረታዊ መመሪያ (Basic Guide to QineSystems):</b>\n\n"
+        "• <b>1st / 2nd / 3rd Year Hubs:</b> ለየዓመቱ የተዘጋጁ <b>courses</b>፣ <b>chapters</b>፣ <b>notes</b>፣ <b>exams</b> እና <b>study files</b> ይመልከቱ (<b>COC Past Exams</b> የሚመለከተው <b>1st Year</b> ብቻ ነው)።\n"
+        "• <b>Quizzes &amp; Daily Challenge:</b> የተረዱትን ለመፈተሽ እና <b>progress</b>ዎን ለመከታተል ጥያቄዎችን ይለማመዱ።\n"
+        "• <b>Qine AI Suite:</b> በ 8 <b>modes</b> ከ <b>Qine</b> ጋር ያጥኑ እና ለተሻለ <b>context</b> <b>Course</b> ወይም <b>Resource/PDF</b> ያያይዙ።\n"
+        "• <b>Free vs. Premium:</b> የ <b>Free</b> ተጠቃሚዎች መሰረታዊ መዳረሻ እና ዕለታዊ <b>quota</b> ያገኛሉ፤ የተከፈለባቸው <b>plans</b> ደግሞ ዕለታዊ የ <b>AI limits</b> ይጨምራሉ እንዲሁም <b>receipt approval</b> ከተደረገ በኋላ <b>premium features</b> ይከፍታሉ።\n"
+        "• <b>Support:</b> ቀጥታ <b>tickets</b> ለመክፈት <b>Support &amp; Community</b> ይጠቀሙ ወይም እዚሁ <b>chat</b> ላይ ማንኛውንም ጥያቄ ይጠይቁ።\n\n"
+        "ከታች ያለውን <b>button</b> ይንኩ <b>ወይም ማንኛውንም ጥያቄ ይጻፉ</b> እና <b>Qine</b>ን ይጠይቁ፦"
     )
     await _safe_edit(callback, basic_guide, _ai_help_kb())
 

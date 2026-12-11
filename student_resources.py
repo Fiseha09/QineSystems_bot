@@ -87,28 +87,37 @@ async def _edit_or_send(callback: CallbackQuery, text: str, kb: InlineKeyboardMa
         )
 
 
+async def _has_study_resources_access(callback: CallbackQuery) -> tuple[bool, bool]:
+    """Returns (is_allowed, is_feature_enabled)."""
+    async with AsyncSessionLocal() as db:
+        student = await get_or_create_student(db, callback.from_user)
+        allowed, feature = await check_feature_entitlement(db, student, "more_resources")
+        if not feature or not getattr(feature, "is_enabled", True):
+            return False, False
+        return bool(allowed), True
+
+
 async def _check_or_block_study_resources(
     callback: CallbackQuery,
     selection_label: str,
     back_cb: str,
 ) -> bool:
-    async with AsyncSessionLocal() as db:
-        student = await get_or_create_student(db, callback.from_user)
-        allowed, feature = await check_feature_entitlement(db, student, "more_resources")
-        if not feature or not feature.is_enabled:
-            await callback.answer("Study Resources is currently disabled.", show_alert=True)
-            return False
-        if not allowed:
-            await callback.answer()
-            await _edit_or_send(
-                callback,
-                f"🔒 <b>Premium Membership Required</b>\n\n"
-                f"📌 <b>Selection:</b> <b>{html.escape(selection_label)}</b>\n\n"
-                "An active <b>Qine Plus</b> or <b>Qine Pro</b> subscription is required to view "
-                "and access files in <b>Study Resources</b>.",
-                _premium_gate_kb(back_cb),
-            )
-            return False
+    allowed, enabled = await _has_study_resources_access(callback)
+    if not enabled:
+        await callback.answer("Study Resources is currently disabled.", show_alert=True)
+        return False
+    if not allowed:
+        await callback.answer()
+        await _edit_or_send(
+            callback,
+            f"🔒 <b>ፕሪሚየም አባልነት ያስፈልጋል (Premium Membership Required)</b>\n\n"
+            f"📌 <b>Selection:</b> <b>{html.escape(selection_label)}</b>\n\n"
+            "ይህን የጥናት ግብዓት ለመክፈት የ <b>Qine Plus</b> ወይም <b>Qine Pro</b> አባልነት ያስፈልጋል።\n"
+            "An active <b>Qine Plus</b> or <b>Qine Pro</b> subscription is required to access "
+            "files in <b>Study Resources</b>.",
+            _premium_gate_kb(back_cb),
+        )
+        return False
     return True
 
 
@@ -151,7 +160,7 @@ async def cb_year_resources_hub(callback: CallbackQuery, state: FSMContext):
     await _edit_or_send(
         callback,
         f"📂 <b>{year_title} · Study Resources</b>\n\n"
-        f"Choose a resource library for <b>{year_label}</b>:\n"
+        f"ለ <b>{year_label}</b> የጥናት ግብዓት ይምረጡ:\n"
         f"{coc_line}"
         f"• <b>Worksheets:</b> {year_label} course practice sheets &amp; files\n"
         f"• <b>አጤሬራ:</b> {year_label} course chapters &amp; study guides\n"
@@ -167,7 +176,7 @@ async def cb_resources_hub(callback: CallbackQuery, state: FSMContext):
     await _edit_or_send(
         callback,
         "📂 <b>QineSystems Study Resources</b>\n\n"
-        "Choose a resource library below:\n"
+        "የጥናት ግብዓት ምድብ ይምረጡ:\n"
         "• <b>COC Past Exams:</b> Health, Law &amp; Architecture (1st Year)\n"
         "• <b>Worksheets:</b> Course practice sheets &amp; files\n"
         "• <b>አጤሬራ:</b> Course chapters &amp; study files\n"
@@ -275,7 +284,7 @@ async def cb_res_category(callback: CallbackQuery, state: FSMContext):
         rows.append(_nav_back_home(back_cb))
         await _edit_or_send(
             callback,
-            "🎓 <b>COC Past Exams (1st Year) — Select Track</b>\nChoose your COC field:",
+            "🎓 <b>COC Past Exams (1st Year) — Select Track</b>\nዘርፍ ይምረጡ:",
             InlineKeyboardMarkup(inline_keyboard=rows),
         )
         return
@@ -300,19 +309,16 @@ async def cb_coc_track_files(callback: CallbackQuery):
         await callback.answer("COC Past Exams are available for 1st Year only.", show_alert=True)
         return
 
+    allowed, enabled = await _has_study_resources_access(callback)
+    if not enabled:
+        await callback.answer("Study Resources is currently disabled.", show_alert=True)
+        return
+
     y_suffix = f":{year_num}" if year_num else ""
     back_cb = f"res_cat:coc{y_suffix}"
     raw_label = dict(COC_TRACKS).get(track_key, track_key.title())
     clean_track = raw_label.split(" ", 1)[1].strip().lower() if " " in raw_label else raw_label.strip().lower()
 
-    if not await _check_or_block_study_resources(
-        callback,
-        selection_label=f"COC Past Exams · {raw_label}",
-        back_cb=back_cb,
-    ):
-        return
-
-    await callback.answer()
     all_coc = await fetch_filtered_resources("coc", course_id=0, track_or_chapter="")
     items = [
         r for r in all_coc
@@ -321,6 +327,16 @@ async def cb_coc_track_files(callback: CallbackQuery):
         or clean_track in (r.get("title") or "").strip().lower()
     ]
 
+    # If user is not entitled and there are no items (or to prompt upgrade on selection), do not reveal absence
+    if not allowed and not items:
+        await _check_or_block_study_resources(
+            callback,
+            selection_label=f"COC Past Exams · {raw_label}",
+            back_cb=back_cb,
+        )
+        return
+
+    await callback.answer()
     rows = [
         [InlineKeyboardButton(text=f"📄 {r['title'][:34]}", callback_data=f"res_open:{r['id']}")]
         for r in items[:20]
@@ -329,7 +345,7 @@ async def cb_coc_track_files(callback: CallbackQuery):
     await _edit_or_send(
         callback,
         f"🎓 <b>COC Past Exams · {html.escape(raw_label)}</b>\n"
-        + ("Select a past exam PDF/file below:" if items else "<i>No past exams uploaded for this track yet.</i>"),
+        + ("ፋይል ለመክፈት ይጫኑ:" if items else "<i>No past exams uploaded for this track yet.</i>"),
         InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -353,15 +369,13 @@ async def cb_course_branch(callback: CallbackQuery):
         ).scalar_one_or_none()
         course_name = course.name if course else f"Course #{cid}"
 
-    cat_label = RESOURCE_CATEGORIES.get(cat, "Resources")
-    if not await _check_or_block_study_resources(
-        callback,
-        selection_label=f"{cat_label} · {course_name}",
-        back_cb=cat_back_cb,
-    ):
+    allowed, enabled = await _has_study_resources_access(callback)
+    if not enabled:
+        await callback.answer("Study Resources is currently disabled.", show_alert=True)
         return
 
-    await callback.answer()
+    cat_label = RESOURCE_CATEGORIES.get(cat, "Resources")
+
     if cat == "atirera":
         items = await fetch_filtered_resources("atirera", course_id=cid)
         chapters: list[str] = []
@@ -370,6 +384,15 @@ async def cb_course_branch(callback: CallbackQuery):
             if ch_clean not in chapters:
                 chapters.append(ch_clean)
 
+        if not allowed and not chapters:
+            await _check_or_block_study_resources(
+                callback,
+                selection_label=f"{cat_label} · {course_name}",
+                back_cb=cat_back_cb,
+            )
+            return
+
+        await callback.answer()
         rows = [
             [
                 InlineKeyboardButton(
@@ -386,7 +409,7 @@ async def cb_course_branch(callback: CallbackQuery):
             callback,
             f"📚 <b>አጤሬራ · {html.escape(course_name)}</b>\n"
             + (
-                "Select a chapter:"
+                "ምዕራፍ ይምረጡ:"
                 if chapters
                 else "<i>No chapters/files added for this course yet.</i>"
             ),
@@ -395,6 +418,15 @@ async def cb_course_branch(callback: CallbackQuery):
         return
 
     items = await fetch_filtered_resources(cat, course_id=cid)
+    if not allowed and not items:
+        await _check_or_block_study_resources(
+            callback,
+            selection_label=f"{cat_label} · {course_name}",
+            back_cb=cat_back_cb,
+        )
+        return
+
+    await callback.answer()
     rows = [
         [
             InlineKeyboardButton(
@@ -410,7 +442,7 @@ async def cb_course_branch(callback: CallbackQuery):
         callback,
         f"<b>{html.escape(cat_label)} · {html.escape(course_name)}</b>\n"
         + (
-            "Select a file/book below:"
+            "ፋይል ለመክፈት ይጫኑ:"
             if items
             else "<i>No items uploaded for this course yet.</i>"
         ),
@@ -435,15 +467,21 @@ async def cb_atirera_chapter_files(callback: CallbackQuery):
     chapters = _ATIRERA_CHAPTER_CACHE.get((callback.from_user.id, cid), [])
     chapter_name = chapters[ch_idx] if 0 <= ch_idx < len(chapters) else ""
 
-    if not await _check_or_block_study_resources(
-        callback,
-        selection_label=f"አጤሬራ · {chapter_name or 'Chapter'}",
-        back_cb=back_cb,
-    ):
+    allowed, enabled = await _has_study_resources_access(callback)
+    if not enabled:
+        await callback.answer("Study Resources is currently disabled.", show_alert=True)
+        return
+
+    items = await fetch_filtered_resources("atirera", course_id=cid, track_or_chapter=chapter_name)
+    if not allowed and not items:
+        await _check_or_block_study_resources(
+            callback,
+            selection_label=f"አጤሬራ · {chapter_name or 'Chapter'}",
+            back_cb=back_cb,
+        )
         return
 
     await callback.answer()
-    items = await fetch_filtered_resources("atirera", course_id=cid, track_or_chapter=chapter_name)
     rows = [
         [InlineKeyboardButton(text=f"📄 {r['title'][:34]}", callback_data=f"res_open:{r['id']}")]
         for r in items[:20]
@@ -452,7 +490,7 @@ async def cb_atirera_chapter_files(callback: CallbackQuery):
     await _edit_or_send(
         callback,
         f"📚 <b>አጤሬራ · {html.escape(chapter_name or 'Chapter')}</b>\n"
-        + ("Select a study file below:" if items else "<i>No files in this chapter yet.</i>"),
+        + ("ፋይል ለመክፈት ይጫኑ:" if items else "<i>No files in this chapter yet.</i>"),
         InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
