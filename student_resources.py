@@ -97,17 +97,16 @@ async def _has_study_resources_access(callback: CallbackQuery) -> tuple[bool, bo
         return bool(allowed), True
 
 
-async def _check_or_block_study_resources(
+async def _show_upgrade_or_empty(
     callback: CallbackQuery,
+    allowed: bool,
     selection_label: str,
+    empty_message: str,
     back_cb: str,
-) -> bool:
-    allowed, enabled = await _has_study_resources_access(callback)
-    if not enabled:
-        await callback.answer("Study Resources is currently disabled.", show_alert=True)
-        return False
+):
+    """Shows Upgrade screen if not entitled; shows empty/coming-soon message only if entitled."""
+    await callback.answer()
     if not allowed:
-        await callback.answer()
         await _edit_or_send(
             callback,
             f"🔒 <b>ፕሪሚየም አባልነት ያስፈልጋል (Premium Membership Required)</b>\n\n"
@@ -117,8 +116,13 @@ async def _check_or_block_study_resources(
             "files in <b>Study Resources</b>.",
             _premium_gate_kb(back_cb),
         )
-        return False
-    return True
+        return
+
+    await _edit_or_send(
+        callback,
+        empty_message,
+        InlineKeyboardMarkup(inline_keyboard=[_nav_back_home(back_cb)]),
+    )
 
 
 def _build_year_resources_kb(year_num: int | None) -> InlineKeyboardMarkup:
@@ -327,11 +331,12 @@ async def cb_coc_track_files(callback: CallbackQuery):
         or clean_track in (r.get("title") or "").strip().lower()
     ]
 
-    # If user is not entitled and there are no items (or to prompt upgrade on selection), do not reveal absence
-    if not allowed and not items:
-        await _check_or_block_study_resources(
+    if not items:
+        await _show_upgrade_or_empty(
             callback,
+            allowed=allowed,
             selection_label=f"COC Past Exams · {raw_label}",
+            empty_message=f"🎓 <b>COC Past Exams · {html.escape(raw_label)}</b>\n<i>No past exams uploaded for this track yet.</i>",
             back_cb=back_cb,
         )
         return
@@ -344,8 +349,7 @@ async def cb_coc_track_files(callback: CallbackQuery):
     rows.append(_nav_back_home(back_cb))
     await _edit_or_send(
         callback,
-        f"🎓 <b>COC Past Exams · {html.escape(raw_label)}</b>\n"
-        + ("ፋይል ለመክፈት ይጫኑ:" if items else "<i>No past exams uploaded for this track yet.</i>"),
+        f"🎓 <b>COC Past Exams · {html.escape(raw_label)}</b>\nፋይል ለመክፈት ይጫኑ:",
         InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -384,10 +388,12 @@ async def cb_course_branch(callback: CallbackQuery):
             if ch_clean not in chapters:
                 chapters.append(ch_clean)
 
-        if not allowed and not chapters:
-            await _check_or_block_study_resources(
+        if not chapters:
+            await _show_upgrade_or_empty(
                 callback,
+                allowed=allowed,
                 selection_label=f"{cat_label} · {course_name}",
+                empty_message=f"📚 <b>አጤሬራ · {html.escape(course_name)}</b>\n<i>No chapters/files added for this course yet.</i>",
                 back_cb=cat_back_cb,
             )
             return
@@ -407,21 +413,18 @@ async def cb_course_branch(callback: CallbackQuery):
 
         await _edit_or_send(
             callback,
-            f"📚 <b>አጤሬራ · {html.escape(course_name)}</b>\n"
-            + (
-                "ምዕራፍ ይምረጡ:"
-                if chapters
-                else "<i>No chapters/files added for this course yet.</i>"
-            ),
+            f"📚 <b>አጤሬራ · {html.escape(course_name)}</b>\nምዕራፍ ይምረጡ:",
             InlineKeyboardMarkup(inline_keyboard=rows),
         )
         return
 
     items = await fetch_filtered_resources(cat, course_id=cid)
-    if not allowed and not items:
-        await _check_or_block_study_resources(
+    if not items:
+        await _show_upgrade_or_empty(
             callback,
+            allowed=allowed,
             selection_label=f"{cat_label} · {course_name}",
+            empty_message=f"<b>{html.escape(cat_label)} · {html.escape(course_name)}</b>\n<i>No items uploaded for this course yet.</i>",
             back_cb=cat_back_cb,
         )
         return
@@ -440,12 +443,7 @@ async def cb_course_branch(callback: CallbackQuery):
 
     await _edit_or_send(
         callback,
-        f"<b>{html.escape(cat_label)} · {html.escape(course_name)}</b>\n"
-        + (
-            "ፋይል ለመክፈት ይጫኑ:"
-            if items
-            else "<i>No items uploaded for this course yet.</i>"
-        ),
+        f"<b>{html.escape(cat_label)} · {html.escape(course_name)}</b>\nፋይል ለመክፈት ይጫኑ:",
         InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -473,10 +471,12 @@ async def cb_atirera_chapter_files(callback: CallbackQuery):
         return
 
     items = await fetch_filtered_resources("atirera", course_id=cid, track_or_chapter=chapter_name)
-    if not allowed and not items:
-        await _check_or_block_study_resources(
+    if not items:
+        await _show_upgrade_or_empty(
             callback,
+            allowed=allowed,
             selection_label=f"አጤሬራ · {chapter_name or 'Chapter'}",
+            empty_message=f"📚 <b>አጤሬራ · {html.escape(chapter_name or 'Chapter')}</b>\n<i>No files in this chapter yet.</i>",
             back_cb=back_cb,
         )
         return
@@ -489,8 +489,7 @@ async def cb_atirera_chapter_files(callback: CallbackQuery):
     rows.append(_nav_back_home(back_cb))
     await _edit_or_send(
         callback,
-        f"📚 <b>አጤሬራ · {html.escape(chapter_name or 'Chapter')}</b>\n"
-        + ("ፋይል ለመክፈት ይጫኑ:" if items else "<i>No files in this chapter yet.</i>"),
+        f"📚 <b>አጤሬራ · {html.escape(chapter_name or 'Chapter')}</b>\nፋይል ለመክፈት ይጫኑ:",
         InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -505,12 +504,20 @@ async def cb_open_resource(callback: CallbackQuery):
         await callback.answer("Resource not found.", show_alert=True)
         return
 
+    allowed, enabled = await _has_study_resources_access(callback)
+    if not enabled:
+        await callback.answer("Study Resources is currently disabled.", show_alert=True)
+        return
+
     is_free = bool(item["is_free"])
-    if not is_free and not await _check_or_block_study_resources(
-        callback,
-        selection_label=item["title"],
-        back_cb="nav:resources_hub",
-    ):
+    if not is_free and not allowed:
+        await _show_upgrade_or_empty(
+            callback,
+            allowed=False,
+            selection_label=item["title"],
+            empty_message="",
+            back_cb="nav:resources_hub",
+        )
         return
 
     await callback.answer("Sending file...")
