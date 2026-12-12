@@ -48,7 +48,7 @@ DAILY_CHALLENGES: dict[str, list[dict]] = {
         {
             "id": "cod-1",
             "title": "List Slicing & Step",
-            "prompt": "What does <code>nums =; print(nums[1:4:2])</code> output in Python?",
+            "prompt": "What does <code>nums = [10, 20, 30, 40, 50]; print(nums[1:4:2])</code> output in Python?",
             "hint": "Start at index <code>1</code> (<code>20</code>), stop before index <code>4</code>, and step by <code>2</code>.",
             "solution": "<b>[20, 40]</b>\nIndex 1 is <code>20</code>. Stepping by 2 jumps to index 3 (<code>40</code>), stopping before index 4.",
         },
