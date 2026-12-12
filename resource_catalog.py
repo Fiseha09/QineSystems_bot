@@ -27,7 +27,25 @@ def _normalize_cat(raw: str) -> str:
         return "worksheet"
     if val in ("atirera", "አጤሬራ"):
         return "atirera"
-    if val in ("refbook", "reference_book", "reference_books", "reference"):
+    if val in ("refbook", "reference_book", "reference_books", "reference", "book", "books"):
+        return "refbook"
+    return ""
+
+
+def _infer_category_fallback(title: str, sub_val: str, raw_text: str, fk: str) -> str:
+    if fk.startswith("res_"):
+        norm = _normalize_cat(fk)
+        if norm:
+            return norm
+
+    haystack = f"{title} {sub_val} {raw_text}".lower()
+    if "coc" in haystack:
+        return "coc"
+    if "worksheet" in haystack:
+        return "worksheet"
+    if "atirera" in haystack or "አጤሬራ" in haystack:
+        return "atirera"
+    if "refbook" in haystack or "reference" in haystack or "textbook" in haystack or "book" in haystack:
         return "refbook"
     return ""
 
@@ -44,6 +62,7 @@ def _parse_resource_row(res: LearningResource, chapter_obj: Chapter | None) -> d
                 break
 
     raw_text = (getattr(res, "text_content", None) or "").strip()
+    fk = (getattr(res, "feature_key", None) or "").strip().lower() if "feature_key" in cols else ""
     cat_key = ""
     sub_val = ""
     note_val = raw_text
@@ -54,13 +73,11 @@ def _parse_resource_row(res: LearningResource, chapter_obj: Chapter | None) -> d
         sub_val = (m.group(2) or "").strip()
         note_val = (m.group(3) or "").strip()
 
-    if not cat_key and "feature_key" in cols:
-        fk = (getattr(res, "feature_key", None) or "").strip().lower()
-        if fk.startswith("res_"):
-            cat_key = _normalize_cat(fk)
-
     if not sub_val and chapter_obj is not None:
         sub_val = (getattr(chapter_obj, "title", None) or "").strip()
+
+    if not cat_key:
+        cat_key = _infer_category_fallback(title, sub_val, raw_text, fk)
 
     course_id = int(getattr(chapter_obj, "course_id", 0) or 0) if chapter_obj is not None else 0
 
@@ -120,7 +137,11 @@ async def fetch_filtered_resources(
         for it in items
         if (not cat_norm or it["category"] == cat_norm)
         and (course_id <= 0 or it["course_id"] == course_id)
-        and (not track_or_chapter or it["sub"].lower() == track_or_chapter.lower())
+        and (
+            not track_or_chapter
+            or track_or_chapter.lower() in (it["sub"] or "").lower()
+            or track_or_chapter.lower() in (it["title"] or "").lower()
+        )
     ]
 
 
@@ -161,7 +182,7 @@ async def resolve_catalog_chapter_id(db, course_id: int | None, sub_label: str, 
         await db.execute(select(Course).where(Course.name == "More Resources"))
     ).scalar_one_or_none()
     if not hub_course:
-        hub_course = Course(name="More Resources")
+        hub_course = Course(name="More Resources", year_level="1st Year")
         db.add(hub_course)
         await db.flush()
 

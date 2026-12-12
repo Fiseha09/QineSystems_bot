@@ -4,7 +4,6 @@ import socket
 import traceback
 import uvicorn
 from aiogram.client.session.aiohttp import AiohttpSession
-from aiogram.exceptions import TelegramNetworkError
 
 from database import engine, Base, AsyncSessionLocal
 from services import seed_initial_data
@@ -51,21 +50,28 @@ async def on_dispatcher_error(event):
     return True
 
 
-async def run_bot_with_retry():
-    _register_routers()
+async def run_bot_with_retry(server: uvicorn.Server | None = None):
     session = AiohttpSession()
     session._connector_init["family"] = socket.AF_INET
     bot.session = session
 
-    while True:
+    try:
+        while True:
+            try:
+                await dp.start_polling(bot, handle_signals=False)
+                break
+            except asyncio.CancelledError:
+                if server is not None:
+                    server.should_exit = True
+                break
+            except Exception as exc:
+                print(f"[Telegram Polling Error]: {exc} — retrying in 5s...")
+                await asyncio.sleep(5)
+    finally:
         try:
-            await dp.start_polling(bot, handle_signals=False)
-            break
-        except asyncio.CancelledError:
-            break
-        except Exception as exc:
-            print(f"[Telegram Polling Error]: {exc} — retrying in 5s...")
-            await asyncio.sleep(5)
+            await session.close()
+        except Exception:
+            pass
 
 
 async def start_services():
@@ -78,7 +84,7 @@ async def start_services():
 
     await asyncio.gather(
         server.serve(),
-        run_bot_with_retry(),
+        run_bot_with_retry(server=server),
     )
 
 
